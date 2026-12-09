@@ -4,144 +4,108 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Send
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.phantomghost.auth.AuthRepository
+import com.phantomghost.auth.AuthResult
+import com.phantomghost.auth.UnconfiguredAuthRepository
+import com.phantomghost.onboarding.*
 import com.phantomghost.ui.theme.PhantomGhostTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent {
-            PhantomGhostTheme {
-                PhantomGhostApp()
-            }
-        }
+        setContent { PhantomGhostTheme { PhantomGhostApp() } }
     }
 }
 
 @Composable
-fun PhantomGhostApp() {
+fun PhantomGhostApp(authRepository: AuthRepository = UnconfiguredAuthRepository()) {
     val navController = rememberNavController()
+    var username by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
     var ghostName by remember { mutableStateOf("Ghost") }
+    var preferredName by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var offlineEnabled by remember { mutableStateOf(true) }
+    var voiceSetupSkipped by remember { mutableStateOf(true) }
 
     NavHost(navController = navController, startDestination = "welcome") {
-        composable("welcome") { WelcomeScreen { navController.navigate("setup") } }
-        composable("setup") {
-            SetupScreen(
-                ghostName = ghostName,
-                onGhostNameChange = { ghostName = it },
-                onContinue = { navController.navigate("chat") }
-            )
+        composable("welcome") {
+            WelcomeScreen(onContinue = { navController.navigate("signup") })
         }
-        composable("chat") { ChatScreen(ghostName) }
-    }
-}
-
-@Composable
-fun WelcomeScreen(onContinue: () -> Unit) {
-    val colorStops = arrayOf(
-        0.0f to Color(0xFF090B14),
-        0.58f to Color(0xFF10112A),
-        1.0f to Color(0xFF24143D)
-    )
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Brush.verticalGradient(colorStops = colorStops))
-            .padding(24.dp)
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Surface(
-                modifier = Modifier.size(160.dp),
-                shape = RoundedCornerShape(80.dp),
-                color = Color(0xFF6E56CF).copy(alpha = 0.18f)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text("PG", style = MaterialTheme.typography.displayLarge, color = Color(0xFFA78BFA))
+        composable("signup") {
+            SignUpScreen(
+                username = username,
+                email = email,
+                busy = busy,
+                message = error,
+                onUsernameChange = { username = it; error = null },
+                onEmailChange = { email = it; error = null },
+                onBack = { navController.popBackStack() },
+                onCreateAccount = { password ->
+                    busy = true
+                    error = null
+                    // Never persist passwords locally. Real registration requires a configured backend.
+                    authRepository.requestEmailCode(username.trim(), email.trim(), password) { result ->
+                        busy = false
+                        when (result) {
+                            is AuthResult.CodeSent -> {
+                                error = null
+                                navController.navigate("verify")
+                            }
+                            is AuthResult.Failure -> error = result.message
+                        }
+                    }
                 }
-            }
-            Spacer(Modifier.height(32.dp))
-            Text("PHANTOM GHOST", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(12.dp))
-            Text(
-                "Your private, intelligent companion — designed to listen, understand, remember, and act.",
-                modifier = Modifier.widthIn(max = 360.dp),
-                textAlign = TextAlign.Center,
-                color = Color(0xFFCBC7DA)
             )
-            Spacer(Modifier.height(40.dp))
-            Button(onClick = onContinue, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-                Text("BEGIN SETUP")
-            }
         }
-    }
-}
-
-@Composable
-fun SetupScreen(ghostName: String, onGhostNameChange: (String) -> Unit, onContinue: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(Color(0xFF090B14)).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Spacer(Modifier.height(72.dp))
-        Text("Name your Phantom", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(12.dp))
-        Text("Choose a name for your personal AI assistant.", color = Color(0xFFAAA6BA))
-        Spacer(Modifier.height(32.dp))
-        OutlinedTextField(value = ghostName, onValueChange = onGhostNameChange, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        Spacer(Modifier.weight(1f))
-        Button(onClick = onContinue, enabled = ghostName.isNotBlank(), modifier = Modifier.fillMaxWidth().height(56.dp)) {
-            Text("CONTINUE")
-        }
-    }
-}
-
-@Composable
-fun ChatScreen(ghostName: String) {
-    var message by remember { mutableStateOf("") }
-
-    Column(Modifier.fillMaxSize().background(Color(0xFF090B14))) {
-        Text(
-            ghostName,
-            modifier = Modifier.fillMaxWidth().padding(20.dp),
-            textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold
-        )
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Text("Ready for conversation", color = Color(0xFFAAA6BA))
-        }
-        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = {}) { Icon(Icons.Default.Mic, contentDescription = "Voice input", tint = Color(0xFFA78BFA)) }
-            OutlinedTextField(
-                value = message,
-                onValueChange = { message = it },
-                modifier = Modifier.weight(1f),
-                placeholder = { Text("Message $ghostName") }
+        composable("verify") {
+            VerifyEmailScreen(
+                email = email,
+                busy = busy,
+                message = error,
+                onBack = { navController.popBackStack() },
+                onResend = {
+                    busy = true
+                    authRepository.resendEmailCode(email.trim()) { result ->
+                        busy = false
+                        error = when (result) {
+                            is AuthResult.CodeSent -> "A new code was requested. Check your email."
+                            is AuthResult.Failure -> result.message
+                        }
+                    }
+                },
+                onVerify = { code ->
+                    busy = true
+                    error = null
+                    authRepository.verifyEmailCode(email.trim(), code) { result ->
+                        busy = false
+                        when (result) {
+                            is AuthResult.CodeSent -> navController.navigate("assistant")
+                            is AuthResult.Failure -> error = result.message
+                        }
+                    }
+                }
             )
-            Spacer(Modifier.width(8.dp))
-            FilledIconButton(onClick = { message = "" }, enabled = message.isNotBlank()) {
-                Icon(Icons.Default.Send, contentDescription = "Send")
-            }
         }
+        composable("assistant") {
+            AssistantSetupScreen(
+                ghostName = ghostName,
+                preferredName = preferredName,
+                offlineEnabled = offlineEnabled,
+                voiceSetupSkipped = voiceSetupSkipped,
+                onGhostNameChange = { ghostName = it },
+                onPreferredNameChange = { preferredName = it },
+                onOfflineChange = { offlineEnabled = it },
+                onVoiceSetupSkippedChange = { voiceSetupSkipped = it },
+                onFinish = { navController.navigate("chat") { popUpTo("welcome") { inclusive = true } } }
+            )
+        }
+        composable("chat") { ChatScreen(ghostName = ghostName, preferredName = preferredName) }
     }
 }
